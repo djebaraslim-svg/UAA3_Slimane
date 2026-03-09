@@ -1,0 +1,68 @@
+﻿using Dev.UAA3.Backend.ApplicationCore.Interfaces;
+using Dev.UAA3.Backend.Domain.Models;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using System.Data.Common;
+using System.Linq.Expressions;
+
+namespace Dev.UAA3.Backend.Infrastructure.Database.Repositories
+{
+    public class ReservationRepository : IReservationRepository
+    {
+        private readonly AppDbContext _dbContext;
+        public ReservationRepository(AppDbContext dbContext)
+        {
+            _dbContext = dbContext;
+        }
+
+        public Reservation? GetById(int reservationId)
+        {
+            return _dbContext.Reservations
+                        .Include(r => r.Member)
+                        .Include(r => r.Room)
+                        .AsNoTracking()
+                        .SingleOrDefault(r => r.Id == reservationId);
+        }
+
+        public IEnumerable<Reservation> GetByFilter(Expression<Func<Reservation, bool>> filter)
+        {
+            return _dbContext.Reservations
+                        .Include(r => r.Member)
+                        .Include(r => r.Room)
+                        .AsNoTracking()
+                        .Where(filter)
+                        .ToList();
+        }
+
+        public bool CheckReservationExists(Reservation reservation)
+        {
+            // Avant on vérifiait aussi le nom et le membre, des utilisateurs différents pouvaient réserver la salle le même jour
+            // Maintenant, on ne regarde que la salle et la date, plus de doublons possible
+            return _dbContext.Reservations.Any(r => 
+                     r.DateReserved == reservation.DateReserved                   
+                    && r.RoomId == reservation.RoomId
+            );
+        }
+
+        public Reservation Insert(Reservation reservation)
+        {
+          
+            EntityEntry<Reservation> element = _dbContext.Reservations.Add(reservation);
+            _dbContext.SaveChanges();
+
+            return GetById(element.Entity.Id) ?? throw new DbUpdateException();
+        }
+
+        public bool Delete(int reservationId)
+        {
+            Reservation? target = GetById(reservationId);
+
+            if (target is null)
+                return false;
+
+            _dbContext.Remove(target);
+            _dbContext.SaveChanges();
+            return true;
+        }
+    }
+}
